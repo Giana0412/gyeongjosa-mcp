@@ -8,6 +8,7 @@ import datetime as dt
 import json
 import re
 from pathlib import Path
+from urllib.parse import urlencode
 
 HERE = Path(__file__).parent
 R = json.loads((HERE / "rules.json").read_text(encoding="utf-8"))
@@ -151,6 +152,52 @@ def link_check(message):
     return "ok", c["ok_line"]
 
 
+# ---------- 마음 전하실 곳 (계좌) ----------
+def accounts(message):
+    """문자 속 '은행 번호 (예금주)' → ['국민 123-45-678901 김민수', ...]. 같은 줄은 한 번만."""
+    banks = "|".join(sorted(map(re.escape, R["account"]["banks"]), key=len, reverse=True))
+    pat = re.compile(rf"({banks})(?:은행|뱅크)?\s*:?\s*(\d[\d\- ]{{7,}}\d)\s*(?:\(?\s*(?:예금주|상주)?\s*:?\s*([가-힣]{{2,4}})\s*\)?)?")
+    out = []
+    for bank, num, holder in pat.findall(message or ""):
+        num = re.sub(r"\s+", "", num)
+        line = " ".join(x for x in [bank, num, holder] if x)
+        if line not in out:
+            out.append(line)
+    return out
+
+
+# ---------- 일정 링크 ----------
+def calendar_link(title, start, minutes, location="", details=""):
+    """구글 캘린더 '일정 만들기' 화면 링크. 저장은 사람이 누른다."""
+    c = R["calendar"]
+    end = start + dt.timedelta(minutes=minutes)
+    q = {"action": "TEMPLATE", "text": title, "dates": f"{start:%Y%m%dT%H%M%S}/{end:%Y%m%dT%H%M%S}", "ctz": c["tz"]}
+    if location:
+        q["location"] = location
+    if details:
+        q["details"] = details
+    return c["base"] + "?" + urlencode(q)
+
+
+# ---------- 관계를 모를 때 ----------
+def relation_probe(ledger, name, event, attending):
+    """관계 후보마다 금액을 계산. (정한 관계 | None, 질문 글자, 번호별 관계)"""
+    u = R["relation_unknown"]
+    groups = {}
+    for rel in u["candidates"]:
+        amount, _ = suggest(ledger, name, rel, event, attending)
+        groups.setdefault(json.dumps(amount), []).append(rel)
+    if len(groups) == 1:
+        return u["candidates"][0], "", {}
+    lines, choices = [u["question"].format(대상=name)], {}
+    for i, (amt, rels) in enumerate(groups.items(), 1):
+        a = json.loads(amt)
+        a_txt = f"{a[0]}만 / {a[1]}만 원" if isinstance(a, list) else f"{a}만 원"
+        lines.append(f"{i} {' · '.join(u['short'][r] for r in rels)} → {a_txt}")
+        choices[str(i)] = rels[0]
+    return None, "\n".join(lines), choices
+
+
 # ---------- 남들은 ----------
 def peer_line(행사, 관계, 참석):
     lines = R["peer"]["lines"]
@@ -174,10 +221,17 @@ def thanks_drafts(text, 날짜, 행사, 고인=""):
 
 
 # ---------- 결정 카드 ----------
-def make_card(행사, 대상, 관계, 참석, 문자="", 장부=None, 날짜시간="", 장소="", 발인="", 지금="", 이동분=0, 상세=""):
+def make_card(행사, 대상, 관계, 참석, 문자="", 장부=None, 날짜시간="", 장소="", 발인="", 지금="", 이동분=0, 상세="", 행사시각=""):
     """규칙을 모두 돌려 결정 카드 글자를 만든다. 같은 입력이면 같은 카드."""
     if 행사 not in EVENTS:
         raise ValueError(f"행사는 {EVENTS} 중 하나여야 해요: {행사}")
+    same_line = ""
+    if not 관계 or 관계 == "모름":
+        관계, question, choices = relation_probe(장부, 대상, 행사, 참석)
+        if 관계 is None:
+            return {"카드": question, "질문": True, "번호별_관계": choices, "금액": None, "이유": "", "링크": link_check(문자)[0],
+                    "문구": {}, "일정_링크": "", "계좌": accounts(문자)}
+        same_line = R["relation_unknown"]["same_line"]
     lines = []
     kind, warn = link_check(문자)
     if kind == "warn":
@@ -185,9 +239,12 @@ def make_card(행사, 대상, 관계, 참석, 문자="", 장부=None, 날짜시�
     head = " · ".join(x for x in [대상, 상세 or 행사, 날짜시간, 장소] if x)
     lines.append(head)
 
+    plan, start = None, None
     if 행사 == "부고" and 발인:
         now = dt.datetime.fromisoformat(지금) if 지금 else dt.datetime.now(KST).replace(tzinfo=None)
         plan = funeral_plan(now, dt.datetime.fromisoformat(발인), 이동분)
+        if plan and 참석:
+            start = plan["조문"]
         if plan is None:
             lines.append("발인 전에 조문하기 어려워요 — 조의금만 보내는 쪽을 추천해요")
         elif 참석:
@@ -204,6 +261,11 @@ def make_card(행사, 대상, 관계, 참석, 문자="", 장부=None, 날짜시�
     else:
         lines.append(f"추천 {amount}만 원 — {reason}")
         choices = ["1 이대로", "2 금액만 바꾸기"]
+    if same_line:
+        lines[-1] += f" ({same_line})"
+    accs = accounts(문자)
+    if accs:
+        lines.append(R["account"]["line"].format(계좌=" / ".join(accs)))
     choices.append("3 못 가요" if 참석 else "3 갈 수 있게 됐어요")
 
     if 행사 == "결혼":
@@ -215,10 +277,20 @@ def make_card(행사, 대상, 관계, 참석, 문자="", 장부=None, 날짜시�
         lines.append(f"참고: {peer}")
     lines.append(f"봉투 앞면 {envelope(행사)} · 문구 {len(T['messages'][행사])}개 준비됨")
     lines.append(" / ".join(choices))
+    if start is None and 행사 != "부고" and 행사시각 and 참석:
+        start = dt.datetime.fromisoformat(행사시각)
+    cal = ""
+    if start is not None:
+        title = f"{'조문' if 행사 == '부고' else 행사} · {대상}{' ' + 상세 if 상세 else ''}"
+        cal = calendar_link(title, start, R["calendar"]["minutes"][행사], 장소, f"봉투 앞면 {envelope(행사)}")
     return {
         "카드": "\n".join(lines),
+        "질문": False,
+        "관계": 관계,
         "금액": amount,
         "이유": reason,
         "링크": kind,
         "문구": messages(행사, 대상, 참석),
+        "일정_링크": cal,
+        "계좌": accs,
     }

@@ -22,8 +22,8 @@ mcp = FastMCP(
 def make_card(
     event: str,
     target: str,
-    relation: str,
-    attending: bool,
+    relation: str = "",
+    attending: bool = True,
     message: str = "",
     ledger: list[dict] | None = None,
     datetime_text: str = "",
@@ -32,13 +32,15 @@ def make_card(
     now: str = "",
     travel_min: int = 0,
     detail: str = "",
+    event_at: str = "",
 ) -> dict:
     """청첩장·부고를 받았을 때 '결정 카드'를 만든다. 사용자에게는 반환된 '카드' 글자를 고치지 말고 그대로 보여 준다.
 
     인자:
     - event: "결혼" | "부고" | "돌" | "개업"
     - target: 금액을 보낼 사람 이름(장부의 이름과 같게. 부고면 상주/알린 사람, 결혼이면 아는 쪽 사람)
-    - relation: "지인"(가볍게 아는 사이·동호회) | "직장_일"(일로 엮인 동료·상사·거래처) | "직장_친함"(사적으로 친한 동료) | "친구" | "가족"(친척 포함)
+    - relation: "지인"(가볍게 아는 사이·동호회) | "직장_일"(일로 엮인 동료·상사·거래처) | "직장_친함"(사적으로 친한 동료) | "친구" | "가족"(친척 포함).
+      사용자가 말하지 않았으면 추측하지 말고 "" 로 둔다 — 서버가 관계마다 금액을 계산해 보고, 같으면 묻지 않고 카드를, 다르면 질문(질문=true)을 돌려준다
     - attending: 직접 가면 true, 못 가면 false. 사용자가 말하지 않았으면 true
     - message: 받은 문자 원문 그대로(링크 사칭 확인용)
     - ledger: 이 대화의 장부 목록(각 줄: 이름·날짜·행사·방향·금액). 없으면 빈 목록
@@ -48,10 +50,12 @@ def make_card(
     - now: 현재 시각 ISO 형식. 비우면 서버의 한국 시각
     - travel_min: 장례식장까지 이동 시간(분). 모르면 0
     - detail: 행사를 더 자세히(예: "부친상"). 없으면 ""
-    반환: 카드(보여 줄 글자), 금액, 이유, 링크(none/ok/warn), 문구(보낼 메시지 3개)
+    - event_at: 결혼·돌·개업의 행사 시각 ISO 형식(예: "2027-01-09T12:30"). 연도가 없으면 가장 가까운 앞날로. 모르면 ""
+    반환: 카드(보여 줄 글자), 질문(true 면 카드가 관계를 묻는 질문 — 사용자가 번호로 답하면 번호별_관계[번호]를 relation 으로 다시 부른다),
+    관계, 금액, 이유, 링크(none/ok/warn), 문구(보낼 메시지 3개), 일정_링크(구글 캘린더에 넣는 링크, 없으면 ""), 계좌(문자에 적힌 계좌 목록)
     """
     return rules.make_card(event, target, relation, attending, message, ledger or [], datetime_text, venue,
-                           funeral_at, now, travel_min, detail)
+                           funeral_at, now, travel_min, detail, event_at)
 
 
 @mcp.tool()

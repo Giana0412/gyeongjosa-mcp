@@ -89,3 +89,44 @@ def test_tool_arg_names_ascii():
     pat = re.compile(r"^[a-zA-Z0-9_.-]{1,64}$")
     for t in asyncio.run(server.mcp.list_tools()):
         assert all(pat.match(k) for k in t.inputSchema.get("properties", {})), t.name
+
+
+# ---------- 2026-12-07 자율화: 묻는 일은 결과가 바뀔 때만 · 일정 링크 · 계좌 ----------
+WED = "저희 결혼합니다. 정하늘 ♥ 김OO, 2027년 2월 6일(토) 오후 1시, OO웨딩홀"
+
+
+def test_relation_unknown_asks_only_when_amount_differs():
+    # 기록 없음 + 참석: 지인 5 / 나머지 10 → 한 번 묻는다
+    card = twice(lambda: rules.make_card("결혼", "정하늘", "", True, 문자=WED))
+    assert card["질문"] is True and card["금액"] is None
+    assert card["번호별_관계"] == {"1": "지인", "2": "직장_일"}
+    assert card["카드"].splitlines()[1] == "1 가볍게 아는 사이 → 5만 원"
+    # 불참이면 모두 5만 원 → 묻지 않는다
+    card = twice(lambda: rules.make_card("결혼", "정하늘", "", False, 문자=WED))
+    assert card["질문"] is False and card["금액"] == 5 and "관계를 몰라도 금액은 같아요" in card["카드"]
+
+
+def test_relation_unknown_with_record_no_question():
+    led = [{"이름": "정하늘", "날짜": "2023-03-01", "행사": "내 결혼식", "방향": "받음", "금액": 20}]
+    card = twice(lambda: rules.make_card("결혼", "정하늘", "", True, 문자=WED, 장부=led))
+    assert card["질문"] is False and card["금액"] == 20
+
+
+def test_calendar_link_wedding_and_funeral():
+    card = twice(lambda: rules.make_card("결혼", "정하늘", "친구", True, 문자=WED, 장소="OO웨딩홀", 행사시각="2027-02-06T13:00"))
+    assert card["일정_링크"].startswith("https://calendar.google.com/calendar/render?action=TEMPLATE")
+    assert "dates=20270206T130000%2F20270206T150000" in card["일정_링크"] and "ctz=Asia%2FSeoul" in card["일정_링크"]
+    # 불참이면 일정 없음
+    assert rules.make_card("결혼", "정하늘", "친구", False, 문자=WED, 행사시각="2027-02-06T13:00")["일정_링크"] == ""
+    # 부고는 조문 추천 시각
+    card = rules.make_card("부고", "김민수", "친구", True, 문자="발인 12월 21일 오전 7시", 장부=ledger(),
+                           발인="2026-12-21T07:00", 지금="2026-12-16T10:00", 상세="부친상")
+    assert "dates=20261220T190000%2F20261220T200000" in card["일정_링크"]
+
+
+def test_account_line():
+    msg = "[부고] 김민수 님 부친께서 별세. 마음 전하실 곳: 국민은행 123-45-678901 김민수"
+    card = twice(lambda: rules.make_card("부고", "김민수", "친구", False, 문자=msg))
+    assert card["계좌"] == ["국민 123-45-678901 김민수"]
+    assert any(l.startswith("마음 전하실 곳 국민 123-45-678901 김민수") for l in card["카드"].splitlines())
+    assert rules.accounts("계좌 없음") == []
