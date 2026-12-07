@@ -130,3 +130,12 @@ def test_account_line():
     assert card["계좌"] == ["국민 123-45-678901 김민수"]
     assert any(l.startswith("마음 전하실 곳 국민 123-45-678901 김민수") for l in card["카드"].splitlines())
     assert rules.accounts("계좌 없음") == []
+
+
+def test_link_known_services():
+    assert rules.link_check("청첩장 https://bojagicard.com/m/abc")[0] == "ok"
+    assert rules.link_check("부고 https://bugo24.com/b/123")[0] == "ok"
+    # 닮은 주소·단축 주소는 경고
+    assert rules.link_check("https://bojagicard.com.wedding-xyz.top/a")[0] == "warn"
+    assert rules.link_check("https://bojagicard-com.xyz/a")[0] == "warn"
+    assert rules.link_check("bit.ly/3xYz")[0] == "warn"
