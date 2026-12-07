@@ -78,3 +78,14 @@ def test_thanks_no_amount_in_text():
     drafts, rows, _ = rules.thanks_drafts("이모 30 / 김민수 10", "2026-12-20", "결혼")
     assert [d["이름"] for d in drafts] == ["이모", "김민수"] and len(rows) == 2
     assert not any("만 원" in d["문구"] for d in drafts)
+
+
+def test_tool_arg_names_ascii():
+    """Anthropic API 는 도구 인자 이름이 ^[a-zA-Z0-9_.-]{1,64}$ 여야 한다 (한글 이름이면 400)."""
+    import asyncio
+    import re
+
+    import server
+    pat = re.compile(r"^[a-zA-Z0-9_.-]{1,64}$")
+    for t in asyncio.run(server.mcp.list_tools()):
+        assert all(pat.match(k) for k in t.inputSchema.get("properties", {})), t.name

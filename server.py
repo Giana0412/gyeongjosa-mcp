@@ -20,76 +20,78 @@ mcp = FastMCP(
 
 @mcp.tool()
 def make_card(
-    행사: str,
-    대상: str,
-    관계: str,
-    참석: bool,
-    문자: str = "",
-    장부: list[dict] | None = None,
-    날짜시간: str = "",
-    장소: str = "",
-    발인: str = "",
-    지금: str = "",
-    이동분: int = 0,
-    상세: str = "",
+    event: str,
+    target: str,
+    relation: str,
+    attending: bool,
+    message: str = "",
+    ledger: list[dict] | None = None,
+    datetime_text: str = "",
+    venue: str = "",
+    funeral_at: str = "",
+    now: str = "",
+    travel_min: int = 0,
+    detail: str = "",
 ) -> dict:
     """청첩장·부고를 받았을 때 '결정 카드'를 만든다. 사용자에게는 반환된 '카드' 글자를 고치지 말고 그대로 보여 준다.
 
     인자:
-    - 행사: "결혼" | "부고" | "돌" | "개업"
-    - 대상: 금액을 보낼 사람 이름(장부의 이름과 같게. 부고면 상주/알린 사람, 결혼이면 아는 쪽 사람)
-    - 관계: "지인"(가볍게 아는 사이·동호회) | "직장_일"(일로 엮인 동료·상사·거래처) | "직장_친함"(사적으로 친한 동료) | "친구" | "가족"(친척 포함)
-    - 참석: 직접 가면 true, 못 가면 false. 사용자가 말하지 않았으면 true
-    - 문자: 받은 문자 원문 그대로(링크 사칭 확인용)
-    - 장부: 이 대화에서 add_to_ledger 로 만든 장부 목록. 없으면 빈 목록
-    - 날짜시간: 문자에 적힌 그대로(예: "2027년 1월 9일(토) 낮 12시 30분"). 없으면 ""
-    - 장소: 문자에 적힌 장소 이름 그대로. 없으면 ""
-    - 발인: 부고일 때 발인 시각 ISO 형식(예: "2026-12-21T07:00"). 연도가 없으면 가장 가까운 앞날로
-    - 지금: 현재 시각 ISO 형식. 비우면 서버의 한국 시각
-    - 이동분: 장례식장까지 이동 시간(분). 모르면 0
-    - 상세: 행사를 더 자세히(예: "부친상"). 없으면 ""
+    - event: "결혼" | "부고" | "돌" | "개업"
+    - target: 금액을 보낼 사람 이름(장부의 이름과 같게. 부고면 상주/알린 사람, 결혼이면 아는 쪽 사람)
+    - relation: "지인"(가볍게 아는 사이·동호회) | "직장_일"(일로 엮인 동료·상사·거래처) | "직장_친함"(사적으로 친한 동료) | "친구" | "가족"(친척 포함)
+    - attending: 직접 가면 true, 못 가면 false. 사용자가 말하지 않았으면 true
+    - message: 받은 문자 원문 그대로(링크 사칭 확인용)
+    - ledger: 이 대화의 장부 목록(각 줄: 이름·날짜·행사·방향·금액). 없으면 빈 목록
+    - datetime_text: 문자에 적힌 날짜·시간 그대로(예: "2027년 1월 9일(토) 낮 12시 30분"). 없으면 ""
+    - venue: 문자에 적힌 장소 이름 그대로. 없으면 ""
+    - funeral_at: 부고일 때 발인 시각 ISO 형식(예: "2026-12-21T07:00"). 연도가 없으면 가장 가까운 앞날로
+    - now: 현재 시각 ISO 형식. 비우면 서버의 한국 시각
+    - travel_min: 장례식장까지 이동 시간(분). 모르면 0
+    - detail: 행사를 더 자세히(예: "부친상"). 없으면 ""
     반환: 카드(보여 줄 글자), 금액, 이유, 링크(none/ok/warn), 문구(보낼 메시지 3개)
     """
-    return rules.make_card(행사, 대상, 관계, 참석, 문자, 장부 or [], 날짜시간, 장소, 발인, 지금, 이동분, 상세)
+    return rules.make_card(event, target, relation, attending, message, ledger or [], datetime_text, venue,
+                           funeral_at, now, travel_min, detail)
 
 
 @mcp.tool()
-def add_to_ledger(text: str, 날짜: str, 행사: str, 장부: list[dict] | None = None, 방향: str = "받음") -> dict:
+def add_to_ledger(text: str, date: str, event: str, ledger: list[dict] | None = None, direction: str = "받음") -> dict:
     """받은(또는 보낸) 명단을 장부에 넣는다. 메모·엑셀 붙여 넣기·부의록/방명록 사진에서 읽은 글자를 text 로 그대로 넘긴다.
 
     한 줄에 '이름 금액'(예: "이모 30", "박서연 20만원", "3. 최우진 50,000원", "이모 30 / 고모 30").
     숫자만 있으면 만 원, 1000 이상이면 원으로 본다.
-    - 날짜: 그 행사 날짜 YYYY-MM-DD. 모르면 사용자에게 한 번만 묻는다
-    - 행사: 예 "내 결혼식", "아버지 장례"
-    - 장부: 지금까지의 장부(없으면 빈 목록)
+    - date: 그 행사 날짜 YYYY-MM-DD. 모르면 사용자에게 한 번만 묻는다
+    - event: 예 "내 결혼식", "아버지 장례", 보낸 기록이면 "김민수 부친상"
+    - ledger: 지금까지의 장부(없으면 빈 목록)
+    - direction: "받음" | "보냄"
     반환: 장부(합친 전체 — 다음 호출 때 그대로 넘길 것), 새로 넣은 줄, 이미 있던 줄, 못 읽은 줄.
     사용자에게는 새로 넣은 줄 수와 못 읽은 줄만 짧게 알린다.
     """
-    rows, skipped = rules.parse_ledger(text, 날짜, 행사, 방향)
-    merged, added, dup = rules.merge_ledger(장부 or [], rows)
+    rows, skipped = rules.parse_ledger(text, date, event, direction)
+    merged, added, dup = rules.merge_ledger(ledger or [], rows)
     return {"장부": merged, "새로_넣은_줄": added, "이미_있던_줄": dup, "못_읽은_줄": skipped}
 
 
 @mcp.tool()
-def check_link(문자: str) -> dict:
+def check_link(message: str) -> dict:
     """문자 속 링크가 사칭일 수 있는지 본다. 결과: none(링크 없음) | ok(알려진 청첩장·부고 서비스) | warn(단축 주소·처음 보는 주소 → 열지 말라고 알림)."""
-    kind, line = rules.link_check(문자)
+    kind, line = rules.link_check(message)
     return {"결과": kind, "안내": line}
 
 
 @mcp.tool()
-def thanks_messages(text: str, 날짜: str, 행사: str, 고인: str = "", 장부: list[dict] | None = None) -> dict:
+def thanks_messages(text: str, date: str, event: str, deceased: str = "", ledger: list[dict] | None = None) -> dict:
     """내 경조사(결혼·부고·돌)가 끝난 뒤 받은 명단으로 사람별 감사 문자 초안을 만들고, 같은 명단을 '받음' 장부에 넣는다.
-    문구에는 금액을 넣지 않는다. 행사: "결혼" | "부고" | "돌". 부고면 고인(예: "아버지")을 넘긴다."""
-    drafts, rows, skipped = rules.thanks_drafts(text, 날짜, 행사, 고인)
-    merged, added, dup = rules.merge_ledger(장부 or [], rows)
+    문구에는 금액을 넣지 않는다. event: "결혼" | "부고" | "돌". 부고면 deceased(예: "아버지")를 넘긴다. date: YYYY-MM-DD."""
+    drafts, rows, skipped = rules.thanks_drafts(text, date, event, deceased)
+    merged, added, dup = rules.merge_ledger(ledger or [], rows)
     return {"초안": drafts, "장부": merged, "새로_넣은_줄": added, "못_읽은_줄": skipped}
 
 
 @mcp.tool()
-def show_ledger(장부: list[dict] | None = None, 이름: str = "") -> dict:
-    """장부를 보기 좋게 정리한다. 이름을 주면 그 사람 기록만. 반환된 '표'를 그대로 보여 준다."""
-    rows = [r for r in (장부 or []) if not 이름 or r.get("이름") == 이름]
+def show_ledger(ledger: list[dict] | None = None, name: str = "") -> dict:
+    """장부를 보기 좋게 정리한다. name 을 주면 그 사람 기록만. 반환된 '표'를 그대로 보여 준다."""
+    rows = [r for r in (ledger or []) if not name or r.get("이름") == name]
     rows = sorted(rows, key=lambda r: (r.get("날짜", ""), r.get("이름", "")))
     lines = [f"{r['날짜']} · {r['행사']} · {r['이름']} · {r.get('방향', '받음')} {r['금액']}만 원" for r in rows]
     total = sum(r["금액"] for r in rows if r.get("방향", "받음") == "받음")
