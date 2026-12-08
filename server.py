@@ -68,12 +68,13 @@ def add_to_ledger(text: str, date: str, event: str, ledger: list[dict] | None = 
     - event: 예 "내 결혼식", "아버지 장례", 보낸 기록이면 "김민수 부친상"
     - ledger: 지금까지의 장부(없으면 빈 목록)
     - direction: "받음" | "보냄"
-    반환: 장부(합친 전체 — 다음 호출 때 그대로 넘길 것), 새로 넣은 줄, 이미 있던 줄, 못 읽은 줄.
-    사용자에게는 새로 넣은 줄 수와 못 읽은 줄만 짧게 알린다.
+    반환: 답(사용자에게 고치지 말고 그대로 보여 줄 글자, 마지막 줄이 '장부:' 줄), 장부_줄, 장부(합친 전체 — 다음 호출 때 그대로 넘길 것),
+    새로 넣은 줄, 이미 있던 줄, 못 읽은 줄.
     """
     rows, skipped = rules.parse_ledger(text, date, event, direction)
     merged, added, dup = rules.merge_ledger(ledger or [], rows)
-    return {"장부": merged, "새로_넣은_줄": added, "이미_있던_줄": dup, "못_읽은_줄": skipped}
+    return {"답": rules.ledger_reply(merged, added, dup, skipped), "장부_줄": rules.ledger_line(merged),
+            "장부": merged, "새로_넣은_줄": added, "이미_있던_줄": dup, "못_읽은_줄": skipped}
 
 
 @mcp.tool()
@@ -86,10 +87,11 @@ def check_link(message: str) -> dict:
 @mcp.tool()
 def thanks_messages(text: str, date: str, event: str, deceased: str = "", ledger: list[dict] | None = None) -> dict:
     """내 경조사(결혼·부고·돌)가 끝난 뒤 받은 명단으로 사람별 감사 문자 초안을 만들고, 같은 명단을 '받음' 장부에 넣는다.
-    문구에는 금액을 넣지 않는다. event: "결혼" | "부고" | "돌". 부고면 deceased(예: "아버지")를 넘긴다. date: YYYY-MM-DD."""
+    문구에는 금액을 넣지 않는다. event: "결혼" | "부고" | "돌". 부고면 deceased(예: "아버지")를 넘긴다. date: YYYY-MM-DD.
+    반환: 초안, 장부_줄(마지막 줄에 그대로 붙일 '장부:' 줄), 장부, 새로 넣은 줄, 못 읽은 줄."""
     drafts, rows, skipped = rules.thanks_drafts(text, date, event, deceased)
     merged, added, dup = rules.merge_ledger(ledger or [], rows)
-    return {"초안": drafts, "장부": merged, "새로_넣은_줄": added, "못_읽은_줄": skipped}
+    return {"초안": drafts, "장부_줄": rules.ledger_line(merged), "장부": merged, "새로_넣은_줄": added, "못_읽은_줄": skipped}
 
 
 @mcp.tool()

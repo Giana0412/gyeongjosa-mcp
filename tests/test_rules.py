@@ -139,3 +139,24 @@ def test_link_known_services():
     assert rules.link_check("https://bojagicard.com.wedding-xyz.top/a")[0] == "warn"
     assert rules.link_check("https://bojagicard-com.xyz/a")[0] == "warn"
     assert rules.link_check("bit.ly/3xYz")[0] == "warn"
+
+
+# ---------- 2026-12-08 운영 엔드포인트 재실행에서 글자가 달라진 곳: 서버가 글자를 정한다 ----------
+def test_ledger_reply_fixed_text():
+    rows, skipped = rules.parse_ledger(MEMO, "2023-05-20", "내 결혼식")
+    merged, added, dup = rules.merge_ledger([], rows)
+    first = twice(lambda: rules.ledger_reply(merged, added, dup, skipped))
+    assert first.splitlines()[0] == "5줄 넣었어요"
+    assert first.splitlines()[-1] == "장부: 이모 2023-05-20 내 결혼식 받음 30, 고모 2023-05-20 내 결혼식 받음 30, 김민수 2023-05-20 내 결혼식 받음 10, 박서연 2023-05-20 내 결혼식 받음 20, 최우진 2023-05-20 내 결혼식 받음 5"
+    merged2, added2, dup2 = rules.merge_ledger(merged, rows)
+    again = rules.ledger_reply(merged2, added2, dup2, skipped)
+    assert again.splitlines()[0] == "0줄 넣었어요" and "이미 장부에 있던 줄: 5줄" in again
+    assert again.splitlines()[-1] == first.splitlines()[-1]
+
+
+def test_funeral_head_ignores_datetime_text():
+    kw = dict(문자="[부고] 김민수 님 부친께서 별세", 장부=ledger(), 장소="서울OO병원 장례식장 3호실",
+              발인="2026-12-21T07:00", 지금="2026-12-16T10:00", 상세="부친상")
+    heads = {rules.make_card("부고", "김민수", "친구", True, 날짜시간=d, **kw)["카드"].splitlines()[0]
+             for d in ["", "발인: 12월 21일 오전 7시", "12월 21일 오전 7시"]}
+    assert heads == {"김민수 · 부친상 · 서울OO병원 장례식장 3호실"}

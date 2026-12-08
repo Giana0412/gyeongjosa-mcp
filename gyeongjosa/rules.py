@@ -107,6 +107,23 @@ def merge_ledger(ledger, rows):
     return out, added, dup
 
 
+def ledger_line(ledger):
+    """대화에 남길 '장부:' 한 줄. 모델이 다시 쓰지 않도록 서버가 글자를 정한다 (금액 = 만 원 숫자)."""
+    items = [f"{r['이름']} {r['날짜']} {r['행사']} {r.get('방향', '받음')} {r['금액']}" for r in (ledger or [])]
+    return "장부: " + ", ".join(items)
+
+
+def ledger_reply(merged, added, dup, skipped):
+    """add_to_ledger 결과를 사용자에게 보여 줄 정해진 글자. 같은 입력이면 같은 글자."""
+    lines = [f"{len(added)}줄 넣었어요"]
+    if skipped:
+        lines.append("못 읽은 줄: " + ", ".join(skipped))
+    if dup:
+        lines.append(f"이미 장부에 있던 줄: {len(dup)}줄 (다시 넣지 않음)")
+    lines += ["", ledger_line(merged)]
+    return "\n".join(lines)
+
+
 # ---------- 장소 ----------
 def venue_context(text):
     """장소 이름이나 지도 업종 글자 → ('hotel'|'hall'|'unknown', 한 줄)"""
@@ -236,7 +253,8 @@ def make_card(행사, 대상, 관계, 참석, 문자="", 장부=None, 날짜시�
     kind, warn = link_check(문자)
     if kind == "warn":
         lines.append(f"⚠️ {warn}")
-    head = " · ".join(x for x in [대상, 상세 or 행사, 날짜시간, 장소] if x)
+    # 부고는 발인에서 거꾸로 계산한 조문 시각을 따로 보여 주므로 첫 줄에 날짜 글자를 넣지 않는다(모델이 '발인:' 을 붙이든 말든 같은 카드)
+    head = " · ".join(x for x in [대상, 상세 or 행사, "" if 행사 == "부고" else 날짜시간, 장소] if x)
     lines.append(head)
 
     plan, start = None, None
